@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CPD-PIFM</title>
+<meta name="description" content="Constrained Primal-Dual PIFM (CPD-PIFM) adds Lagrange multipliers to the sampler of Prior-Informed Flow Matching, so a reconstructed graph meets known structural constraints without retraining.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Feasible Flow Matching for Graph Reconstruction via Within-Sampling Primal-Dual Guidance">
+<meta property="og:description" content="Constrained Primal-Dual PIFM (CPD-PIFM) adds Lagrange multipliers to the sampler of Prior-Informed Flow Matching, so a reconstructed graph meets known structural constraints without retraining.">
+<meta property="og:url" content="https://hc-sgw.github.io/cpd-pifm-page/">
+<link rel="canonical" href="https://hc-sgw.github.io/cpd-pifm-page/">
+<meta name="twitter:card" content="summary">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231a1b1e'/%3E%3Cpath d='M16 8L24 23H8z' fill='none' stroke='%23fff' stroke-width='2'/%3E%3Cg fill='%23fff'%3E%3Ccircle cx='16' cy='8' r='2.8'/%3E%3Ccircle cx='24' cy='23' r='2.8'/%3E%3Ccircle cx='8' cy='23' r='2.8'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/katex/katex.min.css">
+<link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/figures/task.css">
+<link rel="stylesheet" href="assets/figures/loop.css">
+<link rel="stylesheet" href="assets/figures/plots.css">
+<link rel="stylesheet" href="assets/figures/results.css">
+</head>
+<body>
+<script src="assets/theme.js"></script>
+<div class="page">
+
+<header class="masthead">
+  <h1>Feasible Flow Matching for Graph Reconstruction via Within-Sampling Primal-Dual Guidance</h1>
+  <p class="standfirst">PIFM reconstructs a partly observed graph, but it cannot use what else we know about that graph. CPD-PIFM adds Lagrange multipliers to the sampler, and they steer each reconstruction toward the known structure.</p>
+  <div class="byline">
+    <p class="authors"><a href="https://hc-sgw.github.io/" target="_blank" rel="noopener">Haoming&nbsp;Chen</a>, <a href="https://nzilberstein.github.io/" target="_blank" rel="noopener">Nicolas&nbsp;Zilberstein</a>, <a href="https://sites.ecse.rpi.edu/~paters/" target="_blank" rel="noopener">Santiago&nbsp;Paternain</a>, <a href="https://segarra.rice.edu/" target="_blank" rel="noopener">Santiago&nbsp;Segarra</a></p>
+    <p>Rice University and Rensselaer Polytechnic Institute</p>
+    <p>Submitted to ICASSP&nbsp;2027</p>
+  </div>
+  <ul class="links">
+    <li><a href="https://arxiv.org/abs/2609.32980" target="_blank" rel="noopener">Paper</a></li>
+    <li><a href="https://hc-sgw.github.io/pifm-page/" target="_blank" rel="noopener">PIFM project page</a></li>
+  </ul>
+</header>
+
+<div class="side">
+  <div class="side-inner">
+    <nav class="toc" aria-label="Contents">
+      <p class="toc-title" aria-hidden="true">Contents</p>
+      <details open>
+        <summary>Contents</summary>
+<!-- essay:toc -->
+        <ol>
+          <li><a href="#task">Problem formulation</a></li>
+          <li><a href="#method">Method</a></li>
+          <li><a href="#adapt">Adaptive multipliers</a></li>
+          <li><a href="#theory">Guarantees</a></li>
+          <li><a href="#results">Results</a></li>
+          <li><a href="#conclusion">Conclusion</a></li>
+          <li><a href="#cite">Paper and citation</a></li>
+        </ol>
+<!-- /essay:toc -->
+      </details>
+    </nav>
+    <div class="theme-switch" id="theme-switch"></div>
+  </div>
+</div>
+
+<main>
+<!-- essay:lead -->
+<p><a href="https://hc-sgw.github.io/pifm-page/" target="_blank" rel="noopener">Prior-Informed Flow Matching</a> (PIFM) reconstructs a partly observed graph. A link predictor scores the masked pairs of nodes, and we call these scores the prior. A learned flow then refines them together. Often we know more about the graph than its observed pairs: a cap on the degree of its nodes, a minimum number of triangles, or a range for its edge density. PIFM has no way to use these facts.</p>
+<p>Constrained Primal-Dual PIFM (CPD-PIFM) uses them at sampling time, with the trained PIFM model as it is.</p>
+<div class="key">
+  <p class="key-label">What CPD-PIFM adds to the sampler</p>
+  <ol>
+    <li>One <strong>Lagrange multiplier per constraint</strong>, carried along the sampling trajectory.</li>
+    <li>At every step the sampler <strong>predicts its endpoint</strong>, checks the constraints on it, and raises the multiplier of each constraint that the prediction violates.</li>
+    <li>The multipliers <strong>steer the following steps</strong>.</li>
+  </ol>
+</div>
+<p>In nine settings on three benchmarks, the share of reconstructions that meet their constraints rises by 11 to 26 percentage points.</p>
+<!-- /essay:lead -->
+
+<section id="task">
+  <h2>Problem formulation</h2>
+<!-- essay -->
+  <p>A binary mask $\xi$ equals 1 on the pairs of nodes we observe and 0 on the masked pairs, and the observation of the adjacency matrix $A$ is $A^O = \xi \odot A$. We are also given $m$ constraints. Each is a statistic $c_l$ of the graph with a budget $\epsilon_l$: for a degree cap, $c_l$ is the maximum degree and $\epsilon_l$ is the largest degree allowed. A floor is a cap on the negated statistic. We look for a distribution $p$ of reconstructions $\hat{A}$ that is closest to $A$ on average, keeps every observed pair, and meets every budget in expectation:</p>
+  <p class="eq">$$\min_{p}\; \mathbb{E}_p\bigl[\lVert A - \hat{A} \rVert_F^2\bigr] \quad \text{subject to} \quad \xi \odot \hat{A} = A^O, \qquad \mathbb{E}_p\bigl[c_l(\hat{A})\bigr] \le \epsilon_l, \;\; l = 1, \dots, m.$$</p>
+  <p>Counts such as degrees and triangles are taken after rounding the reconstruction at 0.5. We call a reconstruction feasible when it meets every budget, and we call feasibility the share of graphs whose reconstruction is feasible.</p>
+  <p>We follow one graph through the page and call it the running graph. It is a protein graph from ENZYMES with 12 nodes, 24 edges and 10 triangles. Of its 66 pairs of nodes, 34 are masked, and the observed edges alone form a single triangle. The side information is a triangle floor: the graph has at least 10 triangles.</p>
+<!-- /essay -->
+  <figure class="fig wide" id="fig-task">
+    <div class="fig-controls"></div>
+    <div class="fig-stage"></div>
+    <ul class="fig-legend"></ul>
+    <figcaption>The running graph and its adjacency matrix, in full and as observed.</figcaption>
+  </figure>
+</section>
+
+<section id="method">
+  <h2>Method</h2>
+<!-- essay -->
+  <p>PIFM starts from the observed pairs and, on the masked pairs, the prior with small Gaussian noise added. It integrates a learned velocity $v_\theta$ in $K$ Euler steps, and after each step it clips the entries to $[0, 1]$ and puts the observed pairs back. CPD-PIFM adds one multiplier $\eta_l \ge 0$ per constraint, starting at zero. Step $k$, at time $t = k/K$, does three things.</p>
+  <ol>
+    <li><strong>Predict the endpoint.</strong> Extrapolating the current velocity to $t = 1$ predicts the final graph $\hat{A}_{1|t}$, and the observed pairs are put back into it.</li>
+    <li><strong>Update the multipliers.</strong> The slack $u_l = (c_l - \epsilon_l)/S_l$, with $S_l$ a fixed scale, is positive when constraint $l$ is violated. Each multiplier moves by its slack on the predicted endpoint and stays at or above zero. The new value acts from the next step.</li>
+    <li><strong>Take a guided step.</strong> The velocity gains a guidance term $g_k$. For each constraint it takes the gradient of a differentiable surrogate $\tilde{u}_l$ of the slack, keeps the masked pairs with the projection $\Pi_\xi$, normalizes, and weights by the current multiplier $\eta_{l,k}$.</li>
+  </ol>
+  <p class="eq">$$\hat{A}_{1|t} = A^O + (1 - \xi) \odot \mathrm{clip}\bigl(\hat{A}_t + (1 - t)\, v_\theta(\hat{A}_t, t),\, 0,\, 1\bigr)$$</p>
+  <p class="eq">$$\eta_{k+1} = \bigl[\eta_k + \rho\, u(\hat{A}_{1|t})\bigr]_+ , \qquad g_k = -\sum_{l=1}^{m} \eta_{l,k}\, \frac{\Pi_\xi \nabla \tilde{u}_l(\hat{A}_{1|t})}{\lVert \Pi_\xi \nabla \tilde{u}_l(\hat{A}_{1|t}) \rVert_F}$$</p>
+  <p class="eq">$$\hat{A}_{t + 1/K} = \mathrm{clip}\Bigl(\hat{A}_t + \tfrac{1}{K}\bigl[v_\theta(\hat{A}_t, t) + \lambda_k\, g_k\bigr],\, 0,\, 1\Bigr)$$</p>
+  <p>Here $\rho$ is the step size of the multipliers, and the guidance strength $\lambda_k = \bar{\lambda}/(1 - t)$ grows as the endpoint prediction becomes more reliable. The scale $\bar{\lambda}$ is chosen on validation graphs for each setting, and no weight is chosen per constraint.</p>
+  <p>A violated constraint raises its multiplier, and the multiplier pushes the following steps against the violation. Once the prediction satisfies the constraint, the slack is negative and the multiplier shrinks. When it reaches zero, the step is a plain PIFM step again. The state and the multipliers evolve together, as in primal-dual methods for constrained reinforcement learning and constrained diffusion.</p>
+<!-- /essay -->
+  <figure class="fig" id="fig-loop">
+    <div class="fig-controls"></div>
+    <div class="fig-stage"></div>
+    <ul class="fig-legend"></ul>
+    <figcaption>One step of the sampler. PIFM runs the top row, and CPD-PIFM adds the loop through the multipliers.</figcaption>
+  </figure>
+</section>
+
+<section id="adapt">
+  <h2>Adaptive multipliers</h2>
+<!-- essay -->
+  <p>The multipliers adapt to each graph. The figure follows the triangle floor of 10 on two ENZYMES graphs, over 200 samples of each that differ only in the noise of the start. On the running graph the predicted endpoint starts at 3 triangles. The multiplier rises until step 4, where the prediction reaches the floor, and is back at zero by step 8. <strong>On the second graph every PIFM sample already meets the floor, and the multiplier barely moves</strong>: it peaks at 0.0003, against 0.017 on the running graph.</p>
+<!-- /essay -->
+  <figure class="fig wide" id="fig-adapt">
+    <div class="fig-controls"></div>
+    <div class="fig-stage"></div>
+    <ul class="fig-legend"></ul>
+    <figcaption>The triangles in the predicted endpoint and the multiplier over the 32 steps, as medians over 200 samples. The bands span the 10th to the 90th percentile under CPD-PIFM.</figcaption>
+  </figure>
+<!-- essay -->
+  <p>Of the 200 PIFM samples of the running graph, 179 miss the floor. With guidance all 200 meet it, and the mean rises from 7.0 to 22.7 triangles. On the second graph the mean moves from 22.7 to 23.0.</p>
+<!-- /essay -->
+  <figure class="fig wide" id="fig-hist">
+    <div class="fig-controls"></div>
+    <div class="fig-stage"></div>
+    <ul class="fig-legend"></ul>
+    <figcaption>Triangle counts of the 200 reconstructions of each graph. The markers on the axis are the means.</figcaption>
+  </figure>
+</section>
+
+<section id="theory">
+  <h2>Guarantees</h2>
+<!-- essay -->
+  <p>CPD-PIFM inherits the permutation equivariance of PIFM. When the constraints and their surrogates do not depend on the labels of the nodes, relabeling the nodes of the input relabels the distribution of the reconstruction in the same way.</p>
+  <p>A second result bounds the violation left at the end of sampling. With slacks bounded by $B$, $\bar{B} = \sqrt{m}\, B$ and $\rho = 1/(\bar{B}\sqrt{K})$, the expected slack of every constraint satisfies</p>
+  <p class="eq">$$\mathbb{E}\bigl[u_l(\hat{A})\bigr] \;\le\; \frac{\bar{B}}{\sqrt{K}} + \varepsilon_g + \bar{e}.$$</p>
+  <p>The first term is the cost of adapting the multipliers, and it decays with the number of steps. The other two are assumed bounds: $\varepsilon_g$ on the average multiplier-weighted slack along the trajectory, and $\bar{e}$ on the average gap between the predicted slack and the final one. The figure shows the effect of $K$ on PROTEINS under two constraints that compete, an edge floor and a degree cap. Feasibility under CPD-PIFM rises from 62% at $K = 2$ to 85% at $K = 64$, and PIFM levels off near 54%.</p>
+<!-- /essay -->
+  <figure class="fig" id="fig-ksteps">
+    <div class="fig-controls"></div>
+    <div class="fig-stage"></div>
+    <ul class="fig-legend"></ul>
+    <figcaption>Feasibility against the number of steps on PROTEINS, with an edge floor and a degree cap.</figcaption>
+  </figure>
+</section>
+
+<section id="results">
+  <h2>Results</h2>
+<!-- essay -->
+  <p>We reuse PIFM’s trained models and GraphSAGE priors on ENZYMES, PROTEINS and IMDB-B, with half of the pairs of each graph masked uniformly at random and $K = 32$ steps. The budgets are quantiles of the training graphs: a degree cap, a triangle floor, an edge-density band, all three together, and a competing pair of an edge floor and a degree cap. We report feasibility, the area under the ROC curve (AUC) on the masked pairs, and the squared maximum mean discrepancy (MMD) between the degree histograms of the reconstructions and of the true graphs, as means over five seeds.</p>
+  <p><strong>Feasibility rises in all nine settings</strong>, by 11 to 26 percentage points. Each single-constraint setting reaches at least 96%, and the combined settings reach 70 to 73%. AUC changes by between −0.013 and +0.027.</p>
+<!-- /essay -->
+  <figure class="tbl" id="tab-results">
+    <div class="tbl-scroll"></div>
+    <figcaption>Means over five seeds at $K = 32$. The higher feasibility of each pair is in bold.</figcaption>
+  </figure>
+<!-- essay -->
+  <p>We also compare with one fixed weight in place of the adaptive multipliers, shared across settings, on a single seed. CPD-PIFM matches or exceeds its feasibility in eight of the nine settings and has the lower degree MMD in six, and the fixed weight has the higher AUC in six.</p>
+<!-- /essay -->
+</section>
+
+<section id="conclusion">
+  <h2>Conclusion</h2>
+<!-- essay -->
+  <p>CPD-PIFM turns structural side information into Lagrange multipliers that adapt along each sampling trajectory. It reuses the trained flow, keeps every observed pair, and needs one guidance scale per setting, chosen on validation graphs. Feasibility rises in every setting we tested, with AUC within 0.03 of PIFM.</p>
+<!-- /essay -->
+</section>
+
+<section id="cite">
+  <h2>Paper and citation</h2>
+<!-- essay -->
+  <p>The paper is on <a href="https://arxiv.org/abs/2609.32980" target="_blank" rel="noopener">arXiv</a> and under review at ICASSP 2027. CPD-PIFM builds on <a href="https://hc-sgw.github.io/pifm-page/" target="_blank" rel="noopener">Prior-Informed Flow Matching</a>.</p>
+<!-- /essay -->
+  <div class="cite">
+    <div class="cite-head">
+      <span class="ctl-label">BibTeX</span>
+      <span class="cite-status" aria-live="polite"></span>
+      <button type="button" class="btn" data-copy="bibtex">Copy</button>
+    </div>
+    <pre id="bibtex" class="nomath">@misc{chen2026cpdpifm,
+  title         = {Feasible Flow Matching for Graph Reconstruction via Within-Sampling Primal-Dual Guidance},
+  author        = {Chen, Haoming and Zilberstein, Nicolas and Paternain, Santiago and Segarra, Santiago},
+  year          = {2026},
+  eprint        = {2609.32980},
+  archivePrefix = {arXiv},
+  note          = {Submitted to ICASSP 2027}
+}</pre>
+  </div>
+</section>
+
+</main>
+
+</div>
+<script src="assets/katex/katex.min.js"></script>
+<script src="assets/katex/contrib/auto-render.min.js"></script>
+<script src="data/cpd-data.js"></script>
+<script src="assets/kit.js"></script>
+<script src="assets/figures/task.js"></script>
+<script src="assets/figures/loop.js"></script>
+<script src="assets/figures/twographs.js"></script>
+<script src="assets/figures/ksteps.js"></script>
+<script src="assets/figures/results.js"></script>
+<script src="assets/toc.js"></script>
+</body>
+</html>

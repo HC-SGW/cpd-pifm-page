@@ -1,0 +1,10 @@
+/* tab-results */
+#tab-results .results-h { text-align: center; }
+#tab-results td.results-l { text-align: right; padding-right: 3px; }
+#tab-results td.results-r { text-align: left; padding-left: 3px; }
+#tab-results td.results-a { padding-inline: 0; color: var(--muted); }
+#tab-results .results-grp > th { text-align: left; font-weight: 400; font-style: italic; color: var(--muted); border-bottom: 0; padding: 12px 0 2px; }
+#tab-results th.results-c { font-weight: 400; text-align: left; padding-left: 12px; }
+#tab-results .results-win { font-weight: 700; color: var(--fg); }
+#tab-results .results-win-cpd { background: color-mix(in oklab, var(--c-cpd) 15%, var(--bg)); }
+#tab-results .results-win-pifm { background: color-mix(in oklab, var(--c-flow) 16%, var(--bg)); }

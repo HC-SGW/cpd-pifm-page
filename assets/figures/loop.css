@@ -1,0 +1,8 @@
+/* fig-loop */
+.loop-box { fill: var(--bg); stroke: var(--c-axis); stroke-width: 1.2; }
+.loop-box.cpd { stroke: var(--c-cpd); }
+.loop-box.on { stroke: var(--fg); stroke-width: 2.2; }
+.loop-box.cpd.on { stroke: var(--c-cpd); stroke-width: 2.6; fill: color-mix(in oklab, var(--c-cpd) 10%, var(--bg)); }
+.loop-arrow { stroke: var(--c-axis); stroke-width: 1.4; fill: none; }
+.loop-arrow.cpd { stroke: var(--c-cpd); }
+.loop-arrow.on { stroke-width: 2.4; }

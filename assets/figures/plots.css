@@ -1,0 +1,8 @@
+/* marks shared by fig-adapt, fig-hist and fig-ksteps */
+.plot-line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.plot-band { stroke: none; opacity: 0.16; }
+.plot-floor { stroke: var(--c-ink); stroke-width: 1.2; stroke-dasharray: 5 4; fill: none; }
+.plot-title { font-weight: 600; }
+.plot-bar { opacity: 0.62; }
+.plot-mean { stroke: var(--bg); stroke-width: 1; }
+.plot-dot { stroke: var(--bg); stroke-width: 1.5; }
